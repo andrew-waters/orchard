@@ -47,7 +47,10 @@ struct ClustersListView: View {
             await clusterService.probePluginAvailability()
         }
         // Clusters created with no CNI wait for the user to install one; checked while shown.
-        .onAppear { clusterService.beginCNIChecks() }
+        .onAppear {
+            clusterService.beginCNIChecks()
+            clusterService.refreshKubeconfigPermissions()
+        }
         .onDisappear { clusterService.endCNIChecks() }
     }
 

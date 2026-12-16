@@ -20,6 +20,9 @@ enum OrchardError: Error, LocalizedError, Equatable {
     /// unsupported. See `classifyCleanError` for why this is its own case. Carries the
     /// id because a multi-selection reclaim can fail per container.
     case trimUnsupported(id: String)
+    /// On container 1.8.0+, the runtime trims running containers hourly on its own, so a
+    /// manual reclaim that overlaps one gets "clean already in progress" (apple/container#2380).
+    case cleanAlreadyInProgress(id: String)
     /// `container k8s create` aborted while preparing its node. Carries its own case because
     /// the CLI's message names a step that succeeded rather than the one that failed, so the
     /// raw text is actively misleading (see `ClusterService.outputIndicatesNodePrepFailure`).
@@ -29,6 +32,8 @@ enum OrchardError: Error, LocalizedError, Equatable {
     case rosettaNotInstalled(platform: String)
     /// The same, on a Mac that cannot run Rosetta at all, where installing it is no answer.
     case rosettaNotSupported(platform: String)
+    /// Commit was asked to write over container's init or builder image (apple/container#2628).
+    case commitReplacesInfraImage(images: [String])
     /// An error we haven't classified; carries the original message verbatim.
     case generic(String)
 
@@ -62,12 +67,17 @@ enum OrchardError: Error, LocalizedError, Equatable {
             return "Container \(id) is not running. Only a running container can reclaim disk space."
         case .trimUnsupported(let id):
             return "Apple container reported the filesystem trim as unsupported, so no space was reclaimed on \(id). This needs a container release that can trim a container's root filesystem; 1.5.0 cannot."
+        case .cleanAlreadyInProgress(let id):
+            return "A disk space reclaim is already under way on \(id). Apple container 1.8 and later trims running containers hourly on its own."
         case .k8sNodePrepFailed(let cluster):
             return "Preparing the node for '\(cluster)' failed. Apple container reports the output of the last step that succeeded instead of the one that failed, so its own message names a step that worked rather than the cause."
         case .rosettaNotInstalled(let platform):
             return "Rosetta is needed to run \(platform) containers on this Mac and is not installed. Install it from the Run sheet, or with `softwareupdate --install-rosetta`."
         case .rosettaNotSupported(let platform):
             return "\(platform) containers need Rosetta, which this Mac cannot run."
+        case .commitReplacesInfraImage(let images):
+            let list = images.joined(separator: ", ")
+            return "Cannot commit to \(list): reserved for Apple container's own init or builder image. Replacing it would overwrite the image containers boot from or build with."
         case .generic(let message):
             return message
         }
@@ -123,8 +133,12 @@ extension OrchardError {
     /// device backing the rootfs advertises discard, and the daemon adds "/" to the target
     /// list for every container that isn't read-only. So `.trimUnsupported` is the expected outcome
     /// today, not an edge case, and says so rather than blaming the user's setup.
-    static func classifyCleanError(_ error: Error, id: String) -> OrchardError {
+    static func classifyCleanError(_ error: Error, id: String, containerVersion: String? = nil) -> OrchardError {
         let message = error.localizedDescription
+        if isContainerVersion(containerVersion, atLeast: [1, 8]),
+           message.lowercased().contains("clean already in progress") {
+            return .cleanAlreadyInProgress(id: id)
+        }
         if message.contains("trim failed") || message.contains("filesystemOperation") {
             return .trimUnsupported(id: id)
         }

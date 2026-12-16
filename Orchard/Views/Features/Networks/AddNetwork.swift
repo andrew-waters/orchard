@@ -57,9 +57,10 @@ struct AddNetworkView: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(height: 32)
 
-                    Text("Specify a subnet range for the network. Leave empty to use automatic allocation.")
+                    Text("Must be /30 or larger with its first address in 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16. Leave empty for automatic allocation.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -168,8 +169,8 @@ struct AddNetworkView: View {
 
         // Validate subnet if provided
         let trimmedSubnet = subnet.trimmingCharacters(in: .whitespaces)
-        if !trimmedSubnet.isEmpty && !InputValidation.isValidSubnet(trimmedSubnet) {
-            validationError = "Invalid subnet format. Use CIDR notation (e.g., 192.168.1.0/24)."
+        if !trimmedSubnet.isEmpty, let subnetError = InputValidation.networkSubnetError(trimmedSubnet) {
+            validationError = subnetError
             return
         }
 

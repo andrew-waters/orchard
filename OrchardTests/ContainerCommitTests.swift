@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import ContainerPersistence
 import ContainerizationOCI
 @testable import Orchard
 
@@ -10,6 +11,7 @@ import ContainerizationOCI
 func commitVersionGate() {
     #expect(supportsContainerCommit(containerVersion: "1.6.0"))
     #expect(supportsContainerCommit(containerVersion: "1.7.1"))
+    #expect(supportsContainerCommit(containerVersion: "1.8.0"))
     #expect(!supportsContainerCommit(containerVersion: "1.5.0"))
     #expect(!supportsContainerCommit(containerVersion: nil))
 }
@@ -85,4 +87,55 @@ func commitArchiveLayout() throws {
     #expect(image.variant == "v8")
     #expect(image.config?.cmd == ["-c", "sleep infinity"])
     #expect(image.rootfs.diffIDs == [manifest.layers[0].digest])
+}
+
+// MARK: - Infra image protection (container 1.8.0)
+
+@Test("Commit infra check: rejects init and builder images as written, normalised, and tagged, and allows others")
+func commitInfraImageProtection() throws {
+    let initImage = "ghcr.io/apple/containerization/vminit:0.60.1"
+    let builderImage = "ghcr.io/apple/container-builder-shim/builder:0.13.3"
+    let defaultConfig = ContainerSystemConfig(
+        build: BuildConfig(image: builderImage),
+        vminit: VminitConfig(image: initImage)
+    )
+
+    // Default fully qualified init and builder images (as written)
+    #expect(try commitReplacedInfraImages(for: initImage, containerSystemConfig: defaultConfig) == [initImage])
+    #expect(try commitReplacedInfraImages(for: builderImage, containerSystemConfig: defaultConfig) == [builderImage])
+
+    // Untagged configured init image: matched as written and in tagged form
+    let untaggedInitConfig = ContainerSystemConfig(
+        build: BuildConfig(image: builderImage),
+        vminit: VminitConfig(image: "vminit")
+    )
+    #expect(try commitReplacedInfraImages(for: "vminit", containerSystemConfig: untaggedInitConfig) == ["vminit"])
+    #expect(try commitReplacedInfraImages(for: "vminit:latest", containerSystemConfig: untaggedInitConfig) == ["vminit"])
+
+    // Short configured builder image: matched as written and in normalised form
+    let shortBuilderConfig = ContainerSystemConfig(
+        build: BuildConfig(image: "builder:1"),
+        vminit: VminitConfig(image: initImage)
+    )
+    #expect(try commitReplacedInfraImages(for: "builder:1", containerSystemConfig: shortBuilderConfig) == ["builder:1"])
+    #expect(try commitReplacedInfraImages(for: "docker.io/library/builder:1", containerSystemConfig: shortBuilderConfig) == ["builder:1"])
+
+    // Untagged configured builder image: matched as written, tagged, and normalised
+    let untaggedBuilderConfig = ContainerSystemConfig(
+        build: BuildConfig(image: "mybuilder"),
+        vminit: VminitConfig(image: initImage)
+    )
+    #expect(try commitReplacedInfraImages(for: "mybuilder", containerSystemConfig: untaggedBuilderConfig) == ["mybuilder"])
+    #expect(try commitReplacedInfraImages(for: "mybuilder:latest", containerSystemConfig: untaggedBuilderConfig) == ["mybuilder"])
+    #expect(try commitReplacedInfraImages(for: "docker.io/library/mybuilder:latest", containerSystemConfig: untaggedBuilderConfig) == ["mybuilder"])
+
+    // Unrelated references are allowed
+    for safe in [
+        "myapp:latest",
+        "docker.io/library/alpine:latest",
+        "ghcr.io/apple/containerization/vminit:0.54.0",
+        "ghcr.io/apple/container-builder-shim/builder:0.12.0",
+    ] {
+        #expect(try commitReplacedInfraImages(for: safe, containerSystemConfig: defaultConfig).isEmpty, "\(safe) should be allowed")
+    }
 }

@@ -252,6 +252,8 @@ protocol ContainerBackend: Sendable {
     /// `reference` as the image store will name it: the configured default registry filled
     /// in when there is none, and `:latest` when there is no tag.
     func normalizeImageReference(_ reference: String) async throws -> String
+    /// The container system images (init or builder) that committing to `reference` would replace.
+    func infraImagesReplacedBy(_ reference: String) async throws -> [String]
     /// Create an image named `reference` from the container's filesystem, replacing any
     /// image already stored under that reference. Returns the reference as stored.
     func commitContainer(
@@ -288,9 +290,9 @@ protocol ContainerBackend: Sendable {
     func createNetwork(name: String, subnet: String?, labels: [String: String]) async throws
     func deleteNetwork(id: String) async throws
     func listVolumes() async throws -> [ContainerVolume]
-    /// Create a named volume, as `container volume create` does. `size` is in the CLI's form
-    /// (`512M`, `10G`); nil leaves the runtime's default capacity.
-    func createVolume(name: String, size: String?, labels: [String: String]) async throws -> ContainerVolume
+    /// Create a named volume, as `container volume create` does. `driverOpts` carries
+    /// options such as `size` and `journal`.
+    func createVolume(name: String, driverOpts: [String: String], labels: [String: String]) async throws -> ContainerVolume
     /// The space a volume takes on disk, which is less than its capacity until it fills.
     func volumeDiskUsage(name: String) async throws -> UInt64
     func deleteVolume(name: String) async throws
@@ -307,7 +309,7 @@ func mapContainerError(_ error: Error) -> Error {
 /// The apple/container release Orchard's client libraries are built against. Keep in
 /// sync with the container package pin in project.pbxproj, and the README's Requirements,
 /// when bumping. release.yml reads this line for the release notes' requirements.
-let supportedContainerVersion = "1.7.1"
+let supportedContainerVersion = "1.8.0"
 
 /// Whether an installed container version (`container --version`'s `1.6.0`) is at least
 /// `minimum`, compared component by component. Nil (the system is stopped) or an unparseable
@@ -439,11 +441,35 @@ struct LiveContainerBackend: ContainerBackend {
         } catch { throw mapContainerError(error) }
     }
 
+    func infraImagesReplacedBy(_ reference: String) async throws -> [String] {
+        do {
+            let config = try await loadContainerSystemConfig()
+            return try commitReplacedInfraImages(for: reference, containerSystemConfig: config)
+        } catch { throw mapContainerError(error) }
+    }
+
     func commitContainer(
         id: String,
         reference: String,
         onPhase: (@Sendable (ContainerCommitPhase) -> Void)?
     ) async throws -> String {
+        // Check before exporting anything so a commit targeting the init or builder image
+        // fails fast without writing a rootfs archive (apple/container#2628).
+        let config: ContainerSystemConfig
+        let normalized: String
+        do {
+            config = try await loadContainerSystemConfig()
+            let replaced = try commitReplacedInfraImages(for: reference, containerSystemConfig: config)
+            guard replaced.isEmpty else {
+                throw OrchardError.commitReplacesInfraImage(images: replaced)
+            }
+            normalized = try ClientImage.normalizeReference(reference, containerSystemConfig: config)
+        } catch let error as OrchardError {
+            throw error
+        } catch {
+            throw mapContainerError(error)
+        }
+
         // The same steps as `container commit` in 1.6.0, which has no XPC route of its own:
         // export the filesystem (the daemon snapshots a running container first), wrap it as
         // an OCI image archive, then load and unpack that into the image store.
@@ -454,8 +480,6 @@ struct LiveContainerBackend: ContainerBackend {
 
         do {
             let client = ContainerClient()
-            let normalized = try ClientImage.normalizeReference(
-                reference, containerSystemConfig: try await loadContainerSystemConfig())
             let snapshot = try await client.get(id: id)
             let configuration = snapshot.configuration
             let platform = configuration.platform
@@ -985,10 +1009,8 @@ struct LiveContainerBackend: ContainerBackend {
         } catch { throw mapContainerError(error) }
     }
 
-    func createVolume(name: String, size: String?, labels: [String: String]) async throws -> ContainerVolume {
+    func createVolume(name: String, driverOpts: [String: String], labels: [String: String]) async throws -> ContainerVolume {
         do {
-            // The CLI's `-s` goes to the driver options; the runtime parses and checks it.
-            let driverOpts = size.map { ["size": $0] } ?? [:]
             let volume = try await ClientVolume.create(name: name, driverOpts: driverOpts, labels: labels)
             return mapVolumeConfiguration(volume)
         } catch { throw mapContainerError(error) }

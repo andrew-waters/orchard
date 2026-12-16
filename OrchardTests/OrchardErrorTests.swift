@@ -47,6 +47,21 @@ func cleanErrorGeneric() {
     #expect(OrchardError.classifyCleanError(error("disk full"), id: "db") == .generic("disk full"))
 }
 
+@Test("Clean error: 'clean already in progress' maps to cleanAlreadyInProgress on 1.8.0+ only")
+func cleanErrorAlreadyInProgress() {
+    let raw = error("failed to clean container (invalidState: \"clean already in progress\")")
+    #expect(OrchardError.classifyCleanError(raw, id: "db", containerVersion: "1.8.0")
+        == .cleanAlreadyInProgress(id: "db"))
+    #expect(OrchardError.cleanAlreadyInProgress(id: "db").errorDescription?.contains("db") == true)
+    #expect(OrchardError.cleanAlreadyInProgress(id: "db").errorDescription?.contains("hourly") == true)
+
+    // Pre-1.8 keeps existing behavior.
+    #expect(OrchardError.classifyCleanError(raw, id: "db", containerVersion: "1.7.1")
+        == .generic(raw.localizedDescription))
+    #expect(OrchardError.classifyCleanError(raw, id: "db", containerVersion: nil)
+        == .generic(raw.localizedDescription))
+}
+
 @Test("isAlreadyExistsError: recognizes the idempotent-install messages")
 func alreadyExistsClassifier() {
     #expect(OrchardError.isAlreadyExistsError("item with the same name already exists") == true)

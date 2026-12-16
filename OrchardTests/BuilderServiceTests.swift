@@ -144,3 +144,47 @@ func deleteBuilderSuccessClears() async {
     #expect(service.builders.isEmpty)     // onSuccess clears unconditionally
     #expect(alert.current == nil)
 }
+
+@Test("Builder debug detection reads --debug from the builder's shim arguments")
+func builderDebugDetection() throws {
+    let builderLabels = [
+        PluginResourceMarker.pluginLabel: "builder",
+        PluginResourceMarker.roleLabel: "builder",
+    ]
+    let withDebug = try makeContainer(
+        id: "buildkit", status: "running", labels: builderLabels,
+        arguments: ["--debug", "--vsock"]
+    )
+    let withoutDebug = try makeContainer(
+        id: "buildkit", status: "running", labels: builderLabels,
+        arguments: ["--vsock"]
+    )
+    let nonBuilderWithDebug = try makeContainer(
+        id: "web", status: "running",
+        arguments: ["--debug"]
+    )
+
+    #expect(withDebug.isBuilder)
+    #expect(withDebug.isBuilderDebugEnabled)
+    #expect(withoutDebug.isBuilder)
+    #expect(!withoutDebug.isBuilderDebugEnabled)
+    #expect(!nonBuilderWithDebug.isBuilder)
+    #expect(!nonBuilderWithDebug.isBuilderDebugEnabled)
+}
+
+@MainActor
+@Test("Orchard never passes --debug when starting the builder or running a build")
+func orchardNeverPassesDebugToBuilderOrBuild() async {
+    let runner = MockCommandRunner()
+    runner.runHandler = { _, _ in ProcessResult(exitCode: 0, stdout: "", stderr: nil) }
+    let (service, _) = makeBuilderService(runner)
+
+    await service.startBuilder()
+    #expect(runner.calls.contains(["builder", "start"]))
+    #expect(!runner.calls.contains { $0.contains("--debug") })
+
+    let buildArgs = ImageBuildService.arguments(for: .init(
+        dockerfile: "/tmp/Dockerfile", contextDir: "/tmp", tag: "app:latest", arch: "arm64", noCache: false
+    ))
+    #expect(!buildArgs.contains("--debug"))
+}

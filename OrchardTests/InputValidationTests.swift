@@ -39,6 +39,28 @@ func subnet() {
     }
 }
 
+@Test("Network subnet validation: enforces /30 or larger and RFC 1918 private ranges")
+func networkSubnetRules() {
+    // Valid private subnets across all three RFC 1918 ranges, including the /30 boundary.
+    for ok in ["10.0.0.0/8", "10.1.2.0/24", "172.16.0.0/12", "172.31.255.252/30", "192.168.1.0/24", "192.168.1.0/30"] {
+        #expect(InputValidation.networkSubnetError(ok) == nil, "\(ok) should be accepted")
+    }
+
+    // Too small (/31 and /32) reports the size rule.
+    for small in ["192.168.1.0/31", "10.0.0.1/32"] {
+        let error = InputValidation.networkSubnetError(small)
+        #expect(error != nil, "\(small) should be rejected")
+        #expect(error?.contains("/30") == true)
+    }
+
+    // Public / non-private ranges report the private range rule.
+    for publicRange in ["8.8.8.0/24", "172.32.0.0/16", "192.169.0.0/24", "0.0.0.0/0"] {
+        let error = InputValidation.networkSubnetError(publicRange)
+        #expect(error != nil, "\(publicRange) should be rejected")
+        #expect(error?.contains("10.0.0.0/8") == true)
+    }
+}
+
 @Test("Image-reference validation: lowercase repositories with an optional registry and tag")
 func imageReference() {
     for ok in ["web", "web:latest", "myapp:V1.2_rc-1", "localhost:5000/myapp:v1", "ghcr.io/me/app", "a/b/c:d"] {

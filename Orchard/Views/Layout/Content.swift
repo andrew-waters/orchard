@@ -447,7 +447,7 @@ struct ContentView: View {
                minHeight: 550, idealHeight: 800, maxHeight: .infinity,
                alignment: .topLeading)
         .alert(
-            "Something Went Wrong",
+            alertCenter.current?.title ?? AppAlert.defaultErrorTitle,
             isPresented: Binding(
                 get: { alertCenter.isPresenting },
                 set: { presented in if !presented { alertCenter.dismiss() } }

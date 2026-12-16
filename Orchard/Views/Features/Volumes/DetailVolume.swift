@@ -85,6 +85,9 @@ struct VolumeDetailView: View {
                     InfoRow(label: "Capacity", value: ByteFormat.string(Int64(clamping: capacity)))
                 }
                 InfoRow(label: "Format", value: volume.format)
+                if let journal = volume.journalOption {
+                    InfoRow(label: "Journal", value: journal)
+                }
                 InfoRow(label: "Created", value: volume.creationDate.formatted(date: .abbreviated, time: .shortened))
                 if !volume.source.isEmpty {
                     CopyableInfoRow(label: "Disk Image", value: volume.source)

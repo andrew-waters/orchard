@@ -1,4 +1,6 @@
 import Foundation
+import ContainerAPIClient
+import ContainerPersistence
 import ContainerizationArchive
 import ContainerizationOCI
 
@@ -26,6 +28,21 @@ struct ContainerCommitOutcome: Equatable {
 /// from 1.6.0, the release that ships and tests it.
 func supportsContainerCommit(containerVersion: String?) -> Bool {
     isContainerVersion(containerVersion, atLeast: [1, 6])
+}
+
+/// The container system images (init or builder) that committing to `reference` would replace
+/// (apple/container#2628). Matches upstream's `Utility.infraImages(replacedBy:containerSystemConfig:)`
+/// against both the reference as written and its normalised form (which the commit archive carries),
+/// catching an infra image whether referenced as written, normalised, or with its default tag.
+func commitReplacedInfraImages(
+    for reference: String,
+    containerSystemConfig: ContainerSystemConfig
+) throws -> [String] {
+    let normalized = try ClientImage.normalizeReference(reference, containerSystemConfig: containerSystemConfig)
+    return try Utility.infraImages(
+        replacedBy: [reference, normalized],
+        containerSystemConfig: containerSystemConfig
+    )
 }
 
 /// The image config a commit writes. Mirrors upstream's `OCIImageArchive` (container 1.6.0):

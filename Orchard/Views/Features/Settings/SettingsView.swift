@@ -233,6 +233,15 @@ struct SystemSettingsView: View {
                 useDisplayValue: true,
                 description: "Build amd64 images on arm64 using Rosetta, instead of QEMU."
             )
+            if systemService.systemProperties.contains(where: { $0.id == "build.debug" })
+                || isContainerVersion(systemService.containerVersion, atLeast: [1, 8]) {
+                daemonProperty(
+                    title: "Build Debug",
+                    propertyId: "build.debug",
+                    useDisplayValue: true,
+                    description: "Run the builder with debug logging and unauthenticated debug endpoints (pprof on port 10000, BuildKit on port 10001). Changing this recreates the builder."
+                )
+            }
             daemonProperty(
                 title: "Image Builder",
                 propertyId: "image.builder",

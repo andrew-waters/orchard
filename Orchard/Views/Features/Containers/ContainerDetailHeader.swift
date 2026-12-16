@@ -374,7 +374,7 @@ struct ContainerDetailHeader: View {
                             cleanContainer()
                         }
                         .buttonStyle(BorderedButtonStyle())
-                        .help("Return the container's free disk blocks to the host")
+                        .help("Return the container's free disk blocks to the host. Apple container 1.8 and later does this hourly on its own for running containers.")
                     }
                 }
             }

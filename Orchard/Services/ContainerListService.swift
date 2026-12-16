@@ -36,6 +36,8 @@ final class ContainerListService: ObservableObject {
     var reloadBuilders: () async -> Void = {}
     /// Refresh the system disk usage a reclaim has just changed. Set by the owner.
     var reloadDiskUsage: () async -> Void = {}
+    /// The installed container version, used to gate version-specific clean diagnostics. Set by the owner.
+    var containerVersion: @MainActor () -> String? = { nil }
     /// Refresh the image list a commit has just added to. Set by the owner.
     var reloadImages: () async -> Void = {}
 
@@ -416,6 +418,12 @@ final class ContainerListService: ObservableObject {
         return localReferences.first { $0 == normalized }
     }
 
+    /// The container system images (init or builder) that committing to `reference` would replace.
+    /// Empty when the name is safe or can't be checked yet.
+    func infraImagesReplacedByCommit(_ reference: String) async -> [String] {
+        (try? await backend.infraImagesReplacedBy(reference)) ?? []
+    }
+
     /// Trim the free blocks in a running container's root filesystem and volumes.
     /// Deleting files inside a container doesn't shrink its host-side disk images on
     /// its own; this hands those blocks back, so the system disk usage is refreshed
@@ -439,8 +447,17 @@ final class ContainerListService: ObservableObject {
         } catch {
             // The daemon's nested "failed to clean container / clean mounts / trim failed"
             // chain is unreadable in an alert; log it whole and show the classified form.
-            self.alertCenter.error(OrchardError.classifyCleanError(error, id: id))
-            Log.containers.error("Error reclaiming disk space: \(error.localizedDescription)")
+            let classified = OrchardError.classifyCleanError(error, id: id, containerVersion: containerVersion())
+            if case .cleanAlreadyInProgress = classified {
+                self.alertCenter.notice(
+                    title: "Reclaim Already Under Way",
+                    message: classified.errorDescription ?? "A disk space reclaim is already under way on \(id)."
+                )
+                Log.containers.info("Disk space reclaim already in progress for \(id)")
+            } else {
+                self.alertCenter.error(classified)
+                Log.containers.error("Error reclaiming disk space: \(error.localizedDescription)")
+            }
             return false
         }
     }

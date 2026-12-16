@@ -8,9 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Support for Apple container 1.8.0 (`containerization` 0.60.1), including **Install container** downloading `container-1.8.0-installer-signed.pkg` ([#181](https://github.com/andrew-waters/orchard/issues/181)).
+- Clusters flags when `~/.kube/config` is readable by other users on the Mac (as `container cluster write-config` wrote it before 1.8.0) and offers **Make Owner-Only** to restrict it to `0600` on request, refreshing after the action and after **Write Kubeconfig** ([#181](https://github.com/andrew-waters/orchard/issues/181)).
+- Create Volume adds an **Advanced** section for the ext4 journal mode (`Default`, `Ordered`, `Writeback`, `Journal`, and `None` on container 1.8.0+) with an optional journal size (`journal=<mode>[:<size>]`), explains the running version's default (`ordered` on 1.8.0+, no journal before), notes the 512 GiB default volume cap, and shows a volume's stored journal option in its detail view ([#181](https://github.com/andrew-waters/orchard/issues/181)).
+- Settings > System shows `build.debug` alongside the other build properties on container 1.8.0+, and a running builder's detail warns when it was started with `--debug` that its pprof (port 10000) and BuildKit debug (port 10001) endpoints are reachable without authentication ([#181](https://github.com/andrew-waters/orchard/issues/181)).
 - The AI Models section now recognises [Rapid-MLX](https://github.com/raullenchai/Rapid-MLX), a local LLM inference server for Apple Silicon, by the `owned_by: rapid-mlx` stamp in its OpenAI-compatible models listing. Its default base URL is `http://localhost:8000/v1`, using the existing port 8000 probe.
 
+### Changed
+- On container 1.8.0+, **Reclaim Space** reports an overlapping `"clean already in progress"` response as an informational notice rather than an error, and its help notes that container 1.8 and later trims running containers hourly on its own ([#181](https://github.com/andrew-waters/orchard/issues/181)).
+- Add Network validates subnets against vmnet's rules before creating — `/30` or larger, with the first address in `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16` — states the rules in the field help, and reports which rule failed ([#181](https://github.com/andrew-waters/orchard/issues/181)).
+
 ### Fixed
+- Commit to Image refuses any reference that would replace container's init or builder image (as written, normalised, or with its default tag) before exporting anything, and shows the refusal inline next to the Image Name field ([#181](https://github.com/andrew-waters/orchard/issues/181)).
 - Installing or updating the `container compose` plugin now works on Homebrew `container` `1.7.1_2` when `$HOMEBREW_PREFIX/libexec/container-plugins` has not been created yet ([#179](https://github.com/andrew-waters/orchard/issues/179)). Homebrew symlinks the keg's `libexec/container-plugins` to `$HOMEBREW_PREFIX/libexec/container-plugins` so plugins survive upgrades, leaving a dangling symlink until the target directory is created; Orchard now resolves symlinked ancestors before running `install -d` so the target directory is created cleanly.
 
 ## [2.7.1] - 2026-11-09

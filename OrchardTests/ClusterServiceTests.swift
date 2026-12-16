@@ -466,7 +466,7 @@ func groupClusterWithWorkers() throws {
 
 @Test("Worker nodes are offered from container 1.6.0, and not when the version is unknown")
 func supportsWorkerNodesByVersion() {
-    for version in ["1.6.0", "1.6.1", "1.7.1", "1.10.0", "2.0", "2.0.0"] {
+    for version in ["1.6.0", "1.6.1", "1.7.1", "1.8.0", "1.10.0", "2.0", "2.0.0"] {
         #expect(ClusterService.supportsWorkerNodes(containerVersion: version), "\(version)")
     }
     for version in ["1.5.0", "1.5.10", "0.9.0", "1", "", "unknown", "1.6.0-beta"] {
@@ -581,6 +581,7 @@ private func runningCluster() throws -> K8sCluster {
 func supportsNoCNIByVersion() {
     #expect(ClusterService.supportsNoCNI(containerVersion: "1.6.0"))
     #expect(ClusterService.supportsNoCNI(containerVersion: "1.7.1"))
+    #expect(ClusterService.supportsNoCNI(containerVersion: "1.8.0"))
     #expect(ClusterService.supportsNoCNI(containerVersion: "2.0"))
     #expect(!ClusterService.supportsNoCNI(containerVersion: "1.5.10"))
     #expect(!ClusterService.supportsNoCNI(containerVersion: nil))
@@ -734,6 +735,7 @@ func pluginCommandByVersion() {
     #expect(ClusterService.pluginCommand(containerVersion: "1.6.1") == "cluster")
     #expect(ClusterService.pluginCommand(containerVersion: "1.7") == "cluster")
     #expect(ClusterService.pluginCommand(containerVersion: "1.7.1") == "cluster")
+    #expect(ClusterService.pluginCommand(containerVersion: "1.8.0") == "cluster")
     #expect(ClusterService.pluginCommand(containerVersion: "1.6.0") == "k8s")
     #expect(ClusterService.pluginCommand(containerVersion: "1.6") == "k8s")
     #expect(ClusterService.pluginCommand(containerVersion: nil) == "k8s")
@@ -851,7 +853,7 @@ private func sharedStoreNode(_ id: String, shared: Bool) throws -> Container {
 
 @Test("Local images are offered from container 1.7, and Load Image below it")
 func supportsSharedImageStoreByVersion() {
-    for version in ["1.7.0", "1.7.1", "1.10.0", "2.0"] {
+    for version in ["1.7.0", "1.7.1", "1.8.0", "1.10.0", "2.0"] {
         #expect(ClusterService.supportsSharedImageStore(containerVersion: version), "\(version)")
     }
     for version in ["1.6.1", "1.6.0", "1.5.10", "garbage"] {
