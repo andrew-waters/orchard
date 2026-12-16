@@ -45,7 +45,7 @@ func kubeconfigOwnerOnly() throws {
 
 @Test("Kubeconfig permissions: group or world readable reports .readableByOthers and tightens to 0600")
 func kubeconfigGroupAndWorldReadable() throws {
-    for mode in [0o640, 0o604, 0o644] {
+    for mode in [0o640, 0o604, 0o644, 0o244, 0o044] {
         let (dir, path) = try makeTempKubeconfig(mode: mode)
         defer { try? FileManager.default.removeItem(at: dir) }
 

@@ -45,22 +45,44 @@ struct KubeconfigPermissions: Sendable {
         return (mode & Self.othersReadMask) != 0 ? .readableByOthers(mode: mode) : .ownerOnly
     }
 
-    /// Restrict the kubeconfig (following symlinks atomically via an opened file descriptor)
-    /// to owner read/write (`0600`). Never creates the file and refuses non-regular files.
+    /// Restrict the kubeconfig (following symlinks) to owner read/write (`0600`).
+    /// Prefers an opened file descriptor (`fstat` + `fchmod`) so the regular-file check and
+    /// permission change apply to the same file, trying `O_WRONLY` when the owner read bit is
+    /// missing (e.g. `0244`), and falling back to `stat` + `chmod` when macOS `open(2)` rejects
+    /// all access modes (e.g. `0044`, where ownership still permits `chmod`). Never creates the
+    /// file and refuses non-regular files.
     func makeOwnerOnly() throws {
-        let fd = Darwin.open(path, O_RDONLY | O_NONBLOCK)
-        guard fd >= 0 else {
+        var fd = Darwin.open(path, O_RDONLY | O_NONBLOCK)
+        if fd < 0 && errno == EACCES {
+            fd = Darwin.open(path, O_WRONLY | O_NONBLOCK)
+        }
+        if fd >= 0 {
+            defer { Darwin.close(fd) }
+            var st = Darwin.stat()
+            guard Darwin.fstat(fd, &st) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            guard (st.st_mode & S_IFMT) == S_IFREG else { return }
+            guard Darwin.fchmod(fd, mode_t(Self.ownerOnlyMode)) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            return
+        }
+
+        if errno == ENOENT || errno == ENOTDIR { return }
+        guard errno == EACCES else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+
+        // macOS has no `O_PATH` flag for `open(2)`, so a user-owned file with neither owner read
+        // nor owner write bits (e.g. `0044`) cannot be opened at all even though `chmod(2)` works.
+        var st = Darwin.stat()
+        guard stat(path, &st) == 0 else {
             if errno == ENOENT || errno == ENOTDIR { return }
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
-        defer { Darwin.close(fd) }
-
-        var st = stat()
-        guard Darwin.fstat(fd, &st) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
         guard (st.st_mode & S_IFMT) == S_IFREG else { return }
-        guard Darwin.fchmod(fd, mode_t(Self.ownerOnlyMode)) == 0 else {
+        guard Darwin.chmod(path, mode_t(Self.ownerOnlyMode)) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
