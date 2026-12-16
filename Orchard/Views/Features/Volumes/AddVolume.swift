@@ -26,12 +26,18 @@ struct AddVolumeView: View {
     private var trimmedJournalSize: String { journalSize.trimmingCharacters(in: .whitespaces) }
 
     private var availableJournalModes: [VolumeJournalMode] {
-        VolumeJournalMode.availableModes(containerVersion: systemService.containerVersion)
+        var modes = VolumeJournalMode.availableModes(containerVersion: systemService.containerVersion)
+        // Retain an explicit `.none` selection across transient unknown-version states so a
+        // daemon hiccup never silently substitutes `default` (ordered).
+        if journalMode == .none && !modes.contains(.none) {
+            modes.append(.none)
+        }
+        return modes
     }
 
     private var journalDefaultHelp: String {
         let defaultNote = VolumeService.defaultJournalIsOrdered(containerVersion: systemService.containerVersion)
-            ? "Default on this version is ordered journalling, so contents survive an unclean host shutdown."
+            ? "Default on this version is ordered journalling, which protects the filesystem across an unclean host shutdown."
             : "Default on this version is no journal."
         return "\(defaultNote) Ordered journals metadata with ordered data writes; writeback journals metadata only (faster, less safe); journal journals both data and metadata (safest, slowest). The mode is fixed when the volume is created."
     }
@@ -103,11 +109,6 @@ struct AddVolumeView: View {
         }
         .frame(width: 480, height: 480)
         .background(Color(NSColor.windowBackgroundColor))
-        .onChange(of: systemService.containerVersion) { _, _ in
-            if journalMode == .none && !VolumeService.supportsJournalNone(containerVersion: systemService.containerVersion) {
-                journalMode = .runtimeDefault
-            }
-        }
     }
 
     private var advancedSection: some View {
@@ -180,6 +181,10 @@ struct AddVolumeView: View {
         }
         if !trimmedSize.isEmpty && InputValidation.volumeSizeBytes(trimmedSize) == nil {
             error = "Invalid size. \(InputValidation.invalidVolumeSizeMessage)"
+            return
+        }
+        if journalMode == .none && !VolumeService.supportsJournalNone(containerVersion: systemService.containerVersion) {
+            error = "Journal mode 'none' requires Apple container 1.8.0 or later."
             return
         }
         if journalMode.acceptsSize && !trimmedJournalSize.isEmpty && InputValidation.journalSizeBytes(trimmedJournalSize) == nil {

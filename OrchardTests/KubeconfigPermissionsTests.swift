@@ -121,3 +121,18 @@ func kubeconfigSymlinkTargetPermissions() throws {
     let targetAttrs = try FileManager.default.attributesOfItem(atPath: target.path)
     #expect((targetAttrs[.posixPermissions] as? NSNumber)?.intValue == 0o600)
 }
+
+@Test("Kubeconfig permissions: ignores non-regular files such as a directory")
+func kubeconfigIgnoresDirectory() throws {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("orchard-kubeconfig-dir-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let checker = KubeconfigPermissions(path: dir.path)
+    #expect(checker.state() == .missing)
+    try checker.makeOwnerOnly()
+    let attrs = try FileManager.default.attributesOfItem(atPath: dir.path)
+    #expect((attrs[.posixPermissions] as? NSNumber)?.intValue == 0o755)
+}

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Checks whether the kubeconfig at `ClusterService.kubeconfigPath` can be read by other users
@@ -33,31 +34,35 @@ struct KubeconfigPermissions: Sendable {
         self.path = path
     }
 
-    /// Resolves any symbolic links in `path` so checks and updates apply to the target file
-    /// rather than the symlink itself (whose mode is typically 0755/0777). Returns nil when
-    /// the path (or symlink target) does not exist.
-    private func resolvedTargetPath(fileManager: FileManager) -> String? {
-        guard fileManager.fileExists(atPath: path) else { return nil }
-        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-        return fileManager.fileExists(atPath: resolved) ? resolved : nil
-    }
-
-    func state(fileManager: FileManager = .default) -> State {
-        guard let target = resolvedTargetPath(fileManager: fileManager),
-              let attrs = try? fileManager.attributesOfItem(atPath: target),
-              let permissions = (attrs[.posixPermissions] as? NSNumber)?.intValue
-        else {
+    /// Inspect the target file's POSIX mode, following symbolic links via `stat(2)`.
+    /// Returns `.missing` if the path does not exist or is not a regular file (e.g. a directory).
+    func state() -> State {
+        var st = Darwin.stat()
+        guard stat(path, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else {
             return .missing
         }
-        let mode = permissions & 0o777
+        let mode = Int(st.st_mode & 0o777)
         return (mode & Self.othersReadMask) != 0 ? .readableByOthers(mode: mode) : .ownerOnly
     }
 
-    /// Restrict the kubeconfig (resolving symlinks to the target file) to owner read/write
-    /// (`0600`). Never creates the file.
-    func makeOwnerOnly(fileManager: FileManager = .default) throws {
-        guard let target = resolvedTargetPath(fileManager: fileManager) else { return }
-        try fileManager.setAttributes([.posixPermissions: Self.ownerOnlyMode], ofItemAtPath: target)
+    /// Restrict the kubeconfig (following symlinks atomically via an opened file descriptor)
+    /// to owner read/write (`0600`). Never creates the file and refuses non-regular files.
+    func makeOwnerOnly() throws {
+        let fd = Darwin.open(path, O_RDONLY | O_NONBLOCK)
+        guard fd >= 0 else {
+            if errno == ENOENT || errno == ENOTDIR { return }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        defer { Darwin.close(fd) }
+
+        var st = stat()
+        guard Darwin.fstat(fd, &st) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        guard (st.st_mode & S_IFMT) == S_IFREG else { return }
+        guard Darwin.fchmod(fd, mode_t(Self.ownerOnlyMode)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 
     /// Octal display of a POSIX mode, e.g. `0644`.
