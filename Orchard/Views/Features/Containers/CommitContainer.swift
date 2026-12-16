@@ -49,9 +49,11 @@ struct CommitContainerView: View {
     }
 
     /// Why committing to this reference is refused (it would replace the init or builder image),
-    /// shown next to the reference field.
+    /// shown next to the reference field. Kept visible even when `committedReference` matches
+    /// so a previously committed name that later became an infra image explains why Commit Again
+    /// is disabled.
     private var infraImageRefusal: String? {
-        guard phase == nil, committedReference == nil, !replacedInfraImages.isEmpty else { return nil }
+        guard phase == nil, !replacedInfraImages.isEmpty else { return nil }
         return OrchardError.commitReplacesInfraImage(images: replacedInfraImages).errorDescription
     }
 
@@ -71,18 +73,18 @@ struct CommitContainerView: View {
         ([trimmedReference] + imageService.images.map(\.reference)).joined(separator: "\n")
     }
 
-    /// The stored image committing to the current name would replace, normalised the way the
+    /// The stored image committing to `target` would replace, normalised the way the
     /// commit will normalise it. Nil for a name that isn't valid yet.
-    private func checkExistingImage() async -> String? {
-        guard InputValidation.isValidImageReference(trimmedReference) else { return nil }
+    private func checkExistingImage(for target: String) async -> String? {
+        guard InputValidation.isValidImageReference(target) else { return nil }
         return await containerListService.existingCommitTarget(
-            trimmedReference, among: imageService.images.map(\.reference))
+            target, among: imageService.images.map(\.reference))
     }
 
-    /// The container system images (init or builder) the current name would replace, if any.
-    private func checkInfraImages() async -> [String] {
-        guard InputValidation.isValidImageReference(trimmedReference) else { return [] }
-        return await containerListService.infraImagesReplacedByCommit(trimmedReference)
+    /// The container system images (init or builder) `target` would replace, if any.
+    private func checkInfraImages(for target: String) async -> [String] {
+        guard InputValidation.isValidImageReference(target) else { return [] }
+        return await containerListService.infraImagesReplacedByCommit(target)
     }
 
     var body: some View {
@@ -159,10 +161,11 @@ struct CommitContainerView: View {
         .task(id: replaceCheckKey) {
             // The XPC round trip doesn't stop when SwiftUI cancels this task for a newer
             // name, so a late answer for the old name must not overwrite the new one's.
-            async let infra = checkInfraImages()
-            async let found = checkExistingImage()
+            let target = trimmedReference
+            async let infra = checkInfraImages(for: target)
+            async let found = checkExistingImage(for: target)
             let (replacedInfra, existing) = await (infra, found)
-            if !Task.isCancelled {
+            if !Task.isCancelled && trimmedReference == target {
                 replacedInfraImages = replacedInfra
                 existingImage = existing
             }
@@ -215,6 +218,7 @@ struct CommitContainerView: View {
             Spacer()
             if let committedReference {
                 Button("Commit Again") { requestCommit() }
+                    .disabled(infraImageRefusal != nil)
                 Button("Run Image") { showRunImage = true }
                 // The same destination as orchard://image/<reference>.
                 Button("View Image") {
@@ -238,29 +242,34 @@ struct CommitContainerView: View {
     }
 
     private func requestCommit() {
-        guard InputValidation.isValidImageReference(trimmedReference) else {
+        let target = trimmedReference
+        guard InputValidation.isValidImageReference(target) else {
             validationError = InputValidation.invalidImageReferenceMessage
             return
         }
         validationError = nil
         // Check again rather than trust the last background check, which may not have
         // finished for the name as typed, so an infra image is never targeted and a
-        // replace is never committed without asking.
+        // replace is never committed without asking. Discard stale results if the user
+        // edits the field while the lookup is in flight.
         Task {
-            let replacedInfra = await checkInfraImages()
+            let replacedInfra = await checkInfraImages(for: target)
+            guard trimmedReference == target else { return }
             replacedInfraImages = replacedInfra
             guard replacedInfra.isEmpty else { return }
-            existingImage = await checkExistingImage()
-            if existingImage != nil {
+            let existing = await checkExistingImage(for: target)
+            guard trimmedReference == target else { return }
+            existingImage = existing
+            if existing != nil {
                 showReplaceConfirmation = true
             } else {
-                commit()
+                commit(target)
             }
         }
     }
 
-    private func commit() {
-        let target = trimmedReference
-        Task { await containerListService.commitContainer(containerId, to: target) }
+    private func commit(_ target: String? = nil) {
+        let reference = target ?? trimmedReference
+        Task { await containerListService.commitContainer(containerId, to: reference) }
     }
 }

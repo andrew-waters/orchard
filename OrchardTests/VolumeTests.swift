@@ -292,10 +292,13 @@ func volumeServiceCreateWithJournal() async throws {
     #expect(unlabelled.journalOption == nil)
 }
 
-@Test("Journal size validation accepts valid binary sizes and rejects garbage or overflow")
+@Test("Journal size validation accepts valid binary sizes >= 4 MiB and rejects smaller, garbage, or overflow")
 func volumeJournalSizeValidation() {
+    #expect(InputValidation.journalSizeBytes("4M") == 4 * 1024 * 1024)
     #expect(InputValidation.journalSizeBytes("64M") == 64 * 1024 * 1024)
     #expect(InputValidation.journalSizeBytes("128mib") == 128 * 1024 * 1024)
+    #expect(InputValidation.journalSizeBytes("1M") == nil)
+    #expect(InputValidation.journalSizeBytes("3M") == nil)
     #expect(InputValidation.journalSizeBytes("0") == nil)
     #expect(InputValidation.journalSizeBytes("") == nil)
     #expect(InputValidation.journalSizeBytes("9999999999999P") == nil)

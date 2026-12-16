@@ -95,3 +95,29 @@ func clusterServiceRefreshesKubeconfigPermissions() async throws {
     #expect(ok)
     #expect(service.kubeconfigPermissions == .ownerOnly)
 }
+
+@Test("Kubeconfig permissions: follows symbolic links to inspect and restrict the target file")
+func kubeconfigSymlinkTargetPermissions() throws {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("orchard-kubeconfig-symlink-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let target = dir.appendingPathComponent("real-config")
+    let link = dir.appendingPathComponent("config")
+    try Data("apiVersion: v1\nkind: Config\n".utf8).write(to: target)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+
+    // Symlink itself is typically 0755, but the 0600 target must report .ownerOnly.
+    let checker = KubeconfigPermissions(path: link.path)
+    #expect(checker.state() == .ownerOnly)
+
+    // When the target is 0644, state flags it and makeOwnerOnly tightens the target to 0600.
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: target.path)
+    #expect(checker.state() == .readableByOthers(mode: 0o644))
+    try checker.makeOwnerOnly()
+    #expect(checker.state() == .ownerOnly)
+    let targetAttrs = try FileManager.default.attributesOfItem(atPath: target.path)
+    #expect((targetAttrs[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+}

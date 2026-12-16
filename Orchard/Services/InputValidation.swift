@@ -29,10 +29,11 @@ enum InputValidation {
         parseBinaryByteCount(size, minimum: 1_048_576)
     }
 
-    /// The bytes in an ext4 journal size (`--opt journal=<mode>:<size>`): a positive number
-    /// with an optional binary unit (`64M`, `128M`), within `UInt64` range.
+    /// The bytes in an ext4 journal size (`--opt journal=<mode>:<size>`): at least 4 MiB
+    /// (ext4 requires `JBD2_MIN_JOURNAL_BLOCKS` = 1024 blocks at the 4 KiB block size volumes
+    /// use), with an optional binary unit (`64M`, `128M`), within `UInt64` range.
     static func journalSizeBytes(_ size: String) -> UInt64? {
-        parseBinaryByteCount(size, minimum: 1)
+        parseBinaryByteCount(size, minimum: 4 * 1_048_576)
     }
 
     private static func parseBinaryByteCount(_ size: String, minimum: Double) -> UInt64? {
@@ -59,7 +60,7 @@ enum InputValidation {
         "Enter a size such as 512M or 10G, at least 1M."
 
     static let invalidJournalSizeMessage =
-        "Enter a journal size such as 64M or 128M."
+        "Enter a journal size such as 64M or 128M, at least 4M."
 
     /// A dotted-quad IPv4 address, each octet 0-255.
     static func isValidIPv4(_ address: String) -> Bool {

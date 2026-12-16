@@ -33,9 +33,18 @@ struct KubeconfigPermissions: Sendable {
         self.path = path
     }
 
+    /// Resolves any symbolic links in `path` so checks and updates apply to the target file
+    /// rather than the symlink itself (whose mode is typically 0755/0777). Returns nil when
+    /// the path (or symlink target) does not exist.
+    private func resolvedTargetPath(fileManager: FileManager) -> String? {
+        guard fileManager.fileExists(atPath: path) else { return nil }
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        return fileManager.fileExists(atPath: resolved) ? resolved : nil
+    }
+
     func state(fileManager: FileManager = .default) -> State {
-        guard fileManager.fileExists(atPath: path),
-              let attrs = try? fileManager.attributesOfItem(atPath: path),
+        guard let target = resolvedTargetPath(fileManager: fileManager),
+              let attrs = try? fileManager.attributesOfItem(atPath: target),
               let permissions = (attrs[.posixPermissions] as? NSNumber)?.intValue
         else {
             return .missing
@@ -44,10 +53,11 @@ struct KubeconfigPermissions: Sendable {
         return (mode & Self.othersReadMask) != 0 ? .readableByOthers(mode: mode) : .ownerOnly
     }
 
-    /// Restrict the kubeconfig to owner read/write (`0600`). Never creates the file.
+    /// Restrict the kubeconfig (resolving symlinks to the target file) to owner read/write
+    /// (`0600`). Never creates the file.
     func makeOwnerOnly(fileManager: FileManager = .default) throws {
-        guard fileManager.fileExists(atPath: path) else { return }
-        try fileManager.setAttributes([.posixPermissions: Self.ownerOnlyMode], ofItemAtPath: path)
+        guard let target = resolvedTargetPath(fileManager: fileManager) else { return }
+        try fileManager.setAttributes([.posixPermissions: Self.ownerOnlyMode], ofItemAtPath: target)
     }
 
     /// Octal display of a POSIX mode, e.g. `0644`.
