@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-17
+
 ### Added
 - Support for Apple container 1.8.0 (`containerization` 0.60.1), including **Install container** downloading `container-1.8.0-installer-signed.pkg` ([#181](https://github.com/andrew-waters/orchard/issues/181)).
 - Clusters flags when `~/.kube/config` is readable by other users on the Mac (as `container cluster write-config` wrote it before 1.8.0) and offers **Make Owner-Only** to restrict it to `0600` on request, refreshing after the action and after **Write Kubeconfig** ([#181](https://github.com/andrew-waters/orchard/issues/181)).
