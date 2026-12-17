@@ -1,6 +1,47 @@
 import Foundation
 import ComposePlanner
 
+/// Ext4 journal mode for a named volume (`--opt journal=<mode>[:<size>]`).
+///
+/// Container 1.8.0 (apple/container#2588) makes `ordered` journalling the default for new named
+/// volumes and adds `none` to turn it off; earlier releases default to no journal and reject `none`.
+enum VolumeJournalMode: String, CaseIterable, Identifiable, Sendable {
+    /// Leave the `journal` driver option unset so the runtime uses its own default.
+    case runtimeDefault = "default"
+    case ordered
+    case writeback
+    case journal
+    case none
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .runtimeDefault: return "Default"
+        case .ordered: return "Ordered"
+        case .writeback: return "Writeback"
+        case .journal: return "Journal"
+        case .none: return "None"
+        }
+    }
+
+    /// Whether this mode accepts an optional `:<size>` suffix. `default` sends no option and
+    /// `none` rejects a size upstream.
+    var acceptsSize: Bool {
+        switch self {
+        case .ordered, .writeback, .journal: return true
+        case .runtimeDefault, .none: return false
+        }
+    }
+
+    /// The modes the running container version accepts. `none` arrived in 1.8.0.
+    static func availableModes(containerVersion: String?) -> [VolumeJournalMode] {
+        VolumeService.supportsJournalNone(containerVersion: containerVersion)
+            ? allCases
+            : allCases.filter { $0 != .none }
+    }
+}
+
 /// Which containers hold a volume (#161). "In use" is `DiskPurge`'s rule, so the Volumes tab
 /// and Free Up Space agree on it.
 enum VolumeUsage {
@@ -110,10 +151,55 @@ final class VolumeService: ObservableObject {
         await measure(volumes)
     }
 
+    /// Container 1.8.0 added `journal=none` and made `ordered` the default for new named volumes
+    /// (apple/container#2588). Earlier releases reject `journal=none` and default to no journal.
+    nonisolated static func supportsJournalNone(containerVersion: String?) -> Bool {
+        isContainerVersion(containerVersion, atLeast: [1, 8])
+    }
+
+    /// Whether the running version enables ordered journalling by default on new named volumes.
+    nonisolated static func defaultJournalIsOrdered(containerVersion: String?) -> Bool {
+        isContainerVersion(containerVersion, atLeast: [1, 8])
+    }
+
+    /// Driver options sent to `ClientVolume.create`. `size` is included when non-empty; `journal`
+    /// is omitted for `.runtimeDefault`, sent as `none` (ignoring any size) for `.none`, and sent
+    /// as `<mode>` or `<mode>:<size>` for `ordered`, `writeback`, and `journal`.
+    nonisolated static func driverOpts(
+        size: String? = nil,
+        journalMode: VolumeJournalMode = .runtimeDefault,
+        journalSize: String? = nil
+    ) -> [String: String] {
+        var opts: [String: String] = [:]
+        if let trimmedSize = size?.trimmingCharacters(in: .whitespaces), !trimmedSize.isEmpty {
+            opts["size"] = trimmedSize
+        }
+        switch journalMode {
+        case .runtimeDefault:
+            break
+        case .none:
+            opts["journal"] = "none"
+        case .ordered, .writeback, .journal:
+            if let trimmedJournalSize = journalSize?.trimmingCharacters(in: .whitespaces), !trimmedJournalSize.isEmpty {
+                opts["journal"] = "\(journalMode.rawValue):\(trimmedJournalSize)"
+            } else {
+                opts["journal"] = journalMode.rawValue
+            }
+        }
+        return opts
+    }
+
     /// Create a volume and reload. Throws, so the sheet can show why: the app's alert can't
     /// appear over a sheet.
-    func create(name: String, size: String?, labels: [String: String]) async throws -> ContainerVolume {
-        let volume = try await backend.createVolume(name: name, size: size, labels: labels)
+    func create(
+        name: String,
+        size: String?,
+        journalMode: VolumeJournalMode = .runtimeDefault,
+        journalSize: String? = nil,
+        labels: [String: String]
+    ) async throws -> ContainerVolume {
+        let driverOpts = Self.driverOpts(size: size, journalMode: journalMode, journalSize: journalSize)
+        let volume = try await backend.createVolume(name: name, driverOpts: driverOpts, labels: labels)
         await load(showLoading: false)
         return volume
     }

@@ -223,7 +223,7 @@ enum DiskPurge {
     /// The image builder, which the runtime starts for `container build` and keeps. It counts
     /// with the runtime's own images rather than the user's containers.
     static func isBuilder(_ container: Container) -> Bool {
-        container.pluginRoles.contains("builder")
+        container.isBuilder
     }
 
     /// The runtime's disk usage split for the dashboard: the builder and system images taken

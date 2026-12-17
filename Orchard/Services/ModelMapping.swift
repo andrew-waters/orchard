@@ -242,6 +242,7 @@ func mapVolumeConfiguration(_ volume: VolumeConfiguration) -> ContainerVolume {
         source: volume.source,
         creationDate: volume.creationDate,
         labels: volume.labels,
+        options: volume.options,
         capacityBytes: volume.sizeInBytes
     )
 }

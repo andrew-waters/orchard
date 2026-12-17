@@ -4,6 +4,7 @@ import SwiftUI
 /// Used from the Volumes tab and from a mount row in the run and edit forms.
 struct AddVolumeView: View {
     @EnvironmentObject var volumeService: VolumeService
+    @EnvironmentObject var systemService: SystemService
     @Environment(\.dismiss) private var dismiss
 
     /// Called with the volume once it exists, before the sheet closes.
@@ -11,6 +12,9 @@ struct AddVolumeView: View {
 
     @State private var name = ""
     @State private var size = ""
+    @State private var showAdvanced = false
+    @State private var journalMode: VolumeJournalMode = .runtimeDefault
+    @State private var journalSize = ""
     @State private var labels: [ContainerRunConfig.LabelPair] = []
     @State private var isCreating = false
     /// Why the input or the runtime refused, shown in the sheet: the app's alert can't
@@ -19,6 +23,24 @@ struct AddVolumeView: View {
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
     private var trimmedSize: String { size.trimmingCharacters(in: .whitespaces) }
+    private var trimmedJournalSize: String { journalSize.trimmingCharacters(in: .whitespaces) }
+
+    private var availableJournalModes: [VolumeJournalMode] {
+        var modes = VolumeJournalMode.availableModes(containerVersion: systemService.containerVersion)
+        // Retain an explicit `.none` selection across transient unknown-version states so a
+        // daemon hiccup never silently substitutes `default` (ordered).
+        if journalMode == .none && !modes.contains(.none) {
+            modes.append(.none)
+        }
+        return modes
+    }
+
+    private var journalDefaultHelp: String {
+        let defaultNote = VolumeService.defaultJournalIsOrdered(containerVersion: systemService.containerVersion)
+            ? "Default on this version is ordered journalling, which protects the filesystem across an unclean host shutdown."
+            : "Default on this version is no journal."
+        return "\(defaultNote) Ordered journals metadata with ordered data writes; writeback journals metadata only (faster, less safe); journal journals both data and metadata (safest, slowest). The mode is fixed when the volume is created."
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,13 +73,15 @@ struct AddVolumeView: View {
                         TextField("e.g. 10G", text: $size)
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 160)
-                        Text("The most the volume can hold, such as 512M or 10G. It takes space on disk only as it fills. Leave empty for the runtime's default.")
+                        Text("The most the volume can hold, such as 512M or 10G. It takes space on disk only as it fills. Leave empty for the runtime's default (up to 512 GiB).")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
                     labelsSection
+
+                    advancedSection
 
                     if let error {
                         Text(error)
@@ -83,8 +107,50 @@ struct AddVolumeView: View {
             .background(Color(NSColor.controlBackgroundColor))
             .overlay(Rectangle().frame(height: 1).foregroundStyle(Color(NSColor.separatorColor)), alignment: .top)
         }
-        .frame(width: 480, height: 440)
+        .frame(width: 480, height: 480)
         .background(Color(NSColor.windowBackgroundColor))
+    }
+
+    private var advancedSection: some View {
+        DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Journal Mode")
+                        .font(.headline)
+                    Picker("Journal Mode", selection: $journalMode) {
+                        ForEach(availableJournalModes) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 160)
+                    .onChange(of: journalMode) { _, newValue in
+                        if !newValue.acceptsSize {
+                            journalSize = ""
+                        }
+                    }
+                    Text(journalDefaultHelp)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if journalMode.acceptsSize {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Journal Size (Optional)")
+                            .font(.headline)
+                        TextField("e.g. 64M", text: $journalSize)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 160)
+                        Text("Optional ext4 journal size, such as 64M or 128M. Leave empty for the kernel default.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(.top, 8)
+        }
     }
 
     private var labelsSection: some View {
@@ -117,6 +183,14 @@ struct AddVolumeView: View {
             error = "Invalid size. \(InputValidation.invalidVolumeSizeMessage)"
             return
         }
+        if journalMode == .none && !VolumeService.supportsJournalNone(containerVersion: systemService.containerVersion) {
+            error = "Journal mode 'none' requires Apple container 1.8.0 or later."
+            return
+        }
+        if journalMode.acceptsSize && !trimmedJournalSize.isEmpty && InputValidation.journalSizeBytes(trimmedJournalSize) == nil {
+            error = "Invalid journal size. \(InputValidation.invalidJournalSizeMessage)"
+            return
+        }
         if labels.contains(where: { $0.key.trimmingCharacters(in: .whitespaces).isEmpty && !$0.value.isEmpty }) {
             error = "A label with a value needs a key."
             return
@@ -139,6 +213,8 @@ struct AddVolumeView: View {
                 let volume = try await volumeService.create(
                     name: trimmedName,
                     size: trimmedSize.isEmpty ? nil : trimmedSize,
+                    journalMode: journalMode,
+                    journalSize: journalMode.acceptsSize && !trimmedJournalSize.isEmpty ? trimmedJournalSize : nil,
                     labels: labelDict
                 )
                 onCreated(volume)

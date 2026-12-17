@@ -98,6 +98,7 @@ struct UITestBackend: ContainerBackend {
         let last = canonical.split(separator: "/").last.map(String.init) ?? canonical
         return last.contains(":") || last.contains("@") ? canonical : "\(canonical):latest"
     }
+    func infraImagesReplacedBy(_ reference: String) async throws -> [String] { [] }
     func commitContainer(
         id: String,
         reference: String,
@@ -142,8 +143,8 @@ struct UITestBackend: ContainerBackend {
     func createNetwork(name: String, subnet: String?, labels: [String: String]) async throws {}
     func deleteNetwork(id: String) async throws {}
     func listVolumes() async throws -> [ContainerVolume] { [] }
-    func createVolume(name: String, size: String?, labels: [String: String]) async throws -> ContainerVolume {
-        ContainerVolume(name: name, format: "ext4", source: "", creationDate: Date(), labels: labels, capacityBytes: nil)
+    func createVolume(name: String, driverOpts: [String: String], labels: [String: String]) async throws -> ContainerVolume {
+        ContainerVolume(name: name, format: "ext4", source: "", creationDate: Date(), labels: labels, options: driverOpts, capacityBytes: nil)
     }
     func volumeDiskUsage(name: String) async throws -> UInt64 { 0 }
     func deleteVolume(name: String) async throws {}

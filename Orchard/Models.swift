@@ -1325,12 +1325,38 @@ struct ContainerVolume: Equatable, Identifiable, Sendable {
     let source: String
     let creationDate: Date
     let labels: [String: String]
+    /// Driver options stored at creation time (e.g. `journal`), when any were set.
+    let options: [String: String]
     /// The size the volume was created with, when one was given. Not its usage on disk.
     let capacityBytes: UInt64?
+
+    init(
+        name: String,
+        format: String,
+        source: String,
+        creationDate: Date,
+        labels: [String: String],
+        options: [String: String] = [:],
+        capacityBytes: UInt64?
+    ) {
+        self.name = name
+        self.format = format
+        self.source = source
+        self.creationDate = creationDate
+        self.labels = labels
+        self.options = options
+        self.capacityBytes = capacityBytes
+    }
 
     var id: String { name }
 
     var isAnonymous: Bool { labels[Self.anonymousLabel] != nil }
+
+    /// The `journal` driver option stored when the volume was created (`ordered`, `writeback:64m`,
+    /// `none`, etc.), or nil when no option was stored.
+    var journalOption: String? {
+        options["journal"].flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     /// The directory holding the volume's files, or nil when the runtime gave no source.
     var storageDirectory: String? {

@@ -37,6 +37,7 @@ struct ClusterDetailView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
+                        KubeconfigPermissionsBanner()
                         // A stranded cluster's note already offers Recreate, so it stands in
                         // for the stopped note rather than repeat it.
                         let stranded = isStranded(cluster)
@@ -87,6 +88,7 @@ struct ClusterDetailView: View {
                 statsService.beginSampling()
                 // The list can be hidden while this shows, so this keeps its banner current too.
                 clusterService.beginCNIChecks()
+                clusterService.refreshKubeconfigPermissions()
             }
             .onDisappear {
                 statsService.endSampling()
@@ -597,6 +599,37 @@ private struct LoadImageSheet: View {
                 cluster: clusterName, reference: selectedReference,
                 nodes: allNodes ? [] : nodes.map(\.id).filter(selectedNodes.contains))
             if loaded { await MainActor.run { dismiss() } }
+        }
+    }
+}
+
+/// Warning shown in Clusters when `~/.kube/config` is readable by other users on this Mac
+/// (GHSA-wjrx-pwwp-2xw3). Offers one action to tighten permissions to 0600 without changing
+/// anything until the user asks. Hidden when the file is owner-only or missing.
+struct KubeconfigPermissionsBanner: View {
+    @EnvironmentObject var clusterService: ClusterService
+
+    var body: some View {
+        if case .readableByOthers(let mode) = clusterService.kubeconfigPermissions {
+            HStack(alignment: .top, spacing: 10) {
+                SwiftUI.Image(systemName: "lock.open.trianglebadge.exclamationmark.fill")
+                    .foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Kubeconfig is readable by other users")
+                        .font(.subheadline).fontWeight(.medium)
+                    Text("\(ClusterService.kubeconfigPath) has permissions \(KubeconfigPermissions.octalString(mode)) and holds cluster-admin credentials. Apple container releases before 1.8.0 wrote it world-readable; restricting it to owner-only (0600) keeps other accounts on this Mac from reading it.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Make Owner-Only") {
+                        clusterService.restrictKubeconfigToOwner()
+                    }
+                    .controlSize(.small)
+                    .padding(.top, 2)
+                }
+                Spacer()
+            }
+            .padding(12)
+            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
         }
     }
 }

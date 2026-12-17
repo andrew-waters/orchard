@@ -22,6 +22,18 @@ extension Container {
         owningPlugin.map(K8sCluster.pluginNames.contains) ?? false
     }
 
+    /// The BuildKit image builder container (`com.apple.container.resource.role = builder`).
+    var isBuilder: Bool {
+        pluginRoles.contains("builder")
+    }
+
+    /// Whether this builder was started with `--debug` in its shim arguments (apple/container#2621),
+    /// which enables debug logging and exposes pprof (port 10000) and BuildKit debug (port 10001)
+    /// endpoints without authentication.
+    var isBuilderDebugEnabled: Bool {
+        isBuilder && configuration.initProcess.arguments.contains("--debug")
+    }
+
     /// The role label verbatim, for display. May name more than one role: see `pluginRoles`.
     var pluginRole: String? {
         configuration.labels[PluginResourceMarker.roleLabel]

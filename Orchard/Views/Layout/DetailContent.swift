@@ -92,9 +92,15 @@ struct DetailContentView: View {
                     selectedContainers: $selectedContainersBinding
                 )
             } else {
-                Text("Select a cluster")
-                    .foregroundColor(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 0) {
+                    if clusterService.kubeconfigPermissions.isReadableByOthers {
+                        KubeconfigPermissionsBanner()
+                            .padding([.horizontal, .top])
+                    }
+                    Text("Select a cluster")
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         case .dns:
             if let selectedDNSDomain = selectedDNSDomain {

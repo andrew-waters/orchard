@@ -101,6 +101,7 @@ final class MockContainerBackend: ContainerBackend, @unchecked Sendable {
     private var _commitContainerError: Error?
     private var _committedContainers: [(id: String, reference: String)] = []
     private var _commitHandler: (@Sendable () async -> Void)?
+    private var _infraImagesReplacedByHandler: (@Sendable (String) throws -> [String])?
     private var _registryDomain = "docker.io"
     private var _cleanContainerError: Error?
     private var _cleanedContainers: [String] = []
@@ -142,7 +143,7 @@ final class MockContainerBackend: ContainerBackend, @unchecked Sendable {
     private var _deleteVolumeError: Error?
     private var _deletedVolumeNames: [String] = []
     private var _createVolumeError: Error?
-    private var _createdVolumes: [(name: String, size: String?, labels: [String: String])] = []
+    private var _createdVolumes: [(name: String, size: String?, driverOpts: [String: String], labels: [String: String])] = []
     private var _orphanedBlobBytes: UInt64 = 0
     private var _cleanUpCount = 0
     private var _systemImages: [String] = []
@@ -204,6 +205,10 @@ final class MockContainerBackend: ContainerBackend, @unchecked Sendable {
     var commitHandler: (@Sendable () async -> Void)? {
         get { lock.withLock { _commitHandler } }
         set { lock.withLock { _commitHandler = newValue } }
+    }
+    var infraImagesReplacedByHandler: (@Sendable (String) throws -> [String])? {
+        get { lock.withLock { _infraImagesReplacedByHandler } }
+        set { lock.withLock { _infraImagesReplacedByHandler = newValue } }
     }
     var cleanContainerError: Error? {
         get { lock.withLock { _cleanContainerError } }
@@ -341,7 +346,7 @@ final class MockContainerBackend: ContainerBackend, @unchecked Sendable {
 
     // Recorded calls - read by tests.
     var deletedVolumeNames: [String] { lock.withLock { _deletedVolumeNames } }
-    var createdVolumes: [(name: String, size: String?, labels: [String: String])] { lock.withLock { _createdVolumes } }
+    var createdVolumes: [(name: String, size: String?, driverOpts: [String: String], labels: [String: String])] { lock.withLock { _createdVolumes } }
     var cleanUpCount: Int { lock.withLock { _cleanUpCount } }
     var pulledReferences: [String] { lock.withLock { _pulledReferences } }
     var deletedImageReferences: [String] { lock.withLock { _deletedImageReferences } }
@@ -433,6 +438,13 @@ final class MockContainerBackend: ContainerBackend, @unchecked Sendable {
         return last.contains(":") || last.contains("@") ? normalized : "\(normalized):latest"
     }
 
+    func infraImagesReplacedBy(_ reference: String) async throws -> [String] {
+        if let handler = infraImagesReplacedByHandler {
+            return try handler(reference)
+        }
+        return []
+    }
+
     func commitContainer(
         id: String,
         reference: String,
@@ -515,14 +527,14 @@ final class MockContainerBackend: ContainerBackend, @unchecked Sendable {
     }
     func listVolumes() async throws -> [ContainerVolume] { volumes }
     /// Records the call and adds the volume to `volumes`, so a reload lists it.
-    func createVolume(name: String, size: String?, labels: [String: String]) async throws -> ContainerVolume {
+    func createVolume(name: String, driverOpts: [String: String], labels: [String: String]) async throws -> ContainerVolume {
         if let createVolumeError { throw createVolumeError }
         let volume = ContainerVolume(
             name: name, format: "ext4", source: "/volumes/\(name)/volume.img",
-            creationDate: Date(timeIntervalSince1970: 0), labels: labels, capacityBytes: nil
+            creationDate: Date(timeIntervalSince1970: 0), labels: labels, options: driverOpts, capacityBytes: nil
         )
         lock.withLock {
-            _createdVolumes.append((name: name, size: size, labels: labels))
+            _createdVolumes.append((name: name, size: driverOpts["size"], driverOpts: driverOpts, labels: labels))
             _volumes.append(volume)
         }
         return volume
@@ -563,18 +575,24 @@ func makeContainer(
     id: String, status: String, labels: [String: String] = [:],
     imageReference: String = "nginx:latest", imageDigest: String = "sha256:abc",
     cpus: Int = 1, memoryInBytes: Int = 1024,
-    environment: [String] = [], mountsJSON: String = "[]", networkName: String? = nil,
+    environment: [String] = [], arguments: [String] = [], mountsJSON: String = "[]", networkName: String? = nil,
     networkAliases: [String: [String]]? = nil
 ) throws -> Container {
     let labelsJSON = labels.isEmpty
         ? "{}"
         : String(data: try JSONEncoder().encode(labels), encoding: .utf8)!
-    let initProcessJSON = environment.isEmpty
+    var initProcessJSON = environment.isEmpty
         ? fixtureInitProcessJSON
         : fixtureInitProcessJSON.replacingOccurrences(
             of: #""environment": []"#,
             with: #""environment": "# + String(data: try JSONEncoder().encode(environment), encoding: .utf8)!
         )
+    if !arguments.isEmpty {
+        initProcessJSON = initProcessJSON.replacingOccurrences(
+            of: #""arguments": []"#,
+            with: #""arguments": "# + String(data: try JSONEncoder().encode(arguments), encoding: .utf8)!
+        )
+    }
     let networkNameJSON = networkName.map { #""networkName": "\#($0)","# } ?? ""
     let networkAliasesJSON = try networkAliases.map {
         #""networkAliases": "# + String(data: try JSONEncoder().encode($0), encoding: .utf8)! + ","

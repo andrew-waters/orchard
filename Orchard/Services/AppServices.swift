@@ -122,6 +122,7 @@ final class AppServices: ObservableObject {
         containerListService.reloadDiskUsage = { [weak systemService] in
             await systemService?.loadSystemDiskUsage(showLoading: false)
         }
+        containerListService.containerVersion = { [weak systemService] in systemService?.containerVersion }
         // A purge removes containers, images and volumes, and frees what the tiles report.
         diskPurgeService.onPurged = { [weak systemService, weak imageService, weak containerListService, weak volumeService] in
             await systemService?.loadSystemDiskUsage(showLoading: false)

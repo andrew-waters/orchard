@@ -65,6 +65,9 @@ func workerArgumentsBelow17() {
     #expect(!ClusterService.supportsWorkerSizing(containerVersion: "1.6.1"))
     #expect(ClusterService.supportsWorkerSizing(containerVersion: "1.7.0"))
     #expect(ClusterService.supportsWorkerSizing(containerVersion: "1.7.1"))
+    #expect(ClusterService.supportsWorkerSizing(containerVersion: "1.8.0"))
+    #expect(ClusterService.supportsStoredClusterConfiguration(containerVersion: "1.8.0"))
+    #expect(!ClusterService.supportsStoredClusterConfiguration(containerVersion: "1.6.1"))
 }
 
 @MainActor

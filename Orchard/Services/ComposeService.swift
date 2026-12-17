@@ -477,7 +477,7 @@ final class ComposeService: ObservableObject {
         case .removeNetwork(let network):
             try await backend.deleteNetwork(id: network.name)
         case .createVolume(let volume):
-            _ = try await backend.createVolume(name: volume.name, size: nil, labels: volume.labels)
+            _ = try await backend.createVolume(name: volume.name, driverOpts: [:], labels: volume.labels)
         case .removeVolume(let volume):
             try await backend.deleteVolume(name: volume.name)
         case .pullImage(let pull):

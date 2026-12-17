@@ -882,3 +882,51 @@ func cleanContainersMultiple() async {
     #expect(service.cleaningContainers.isEmpty)
     #expect(alert.current == nil)
 }
+
+@MainActor
+@Test("cleanContainer: on 1.8.0+, 'clean already in progress' is reported as a notice rather than an error")
+func cleanContainerAlreadyInProgressNotice() async {
+    let backend = MockContainerBackend()
+    backend.cleanContainerError = NSError(
+        domain: "test", code: 1,
+        userInfo: [NSLocalizedDescriptionKey: "clean already in progress"]
+    )
+    let (service, alert) = makeListService(backend)
+    service.containerVersion = { "1.8.0" }
+
+    let ok = await service.cleanContainer("web")
+
+    #expect(!ok)
+    #expect(alert.current?.title == "Reclaim Already Under Way")
+    #expect(alert.current?.message.contains("web") == true)
+}
+
+@MainActor
+@Test("runContainer: port 1 is accepted as both host and container port")
+func runContainerAcceptsPort1() async {
+    let backend = MockContainerBackend()
+    let (service, _) = makeListService(backend)
+    var config = ContainerRunConfig(name: "port1", image: "alpine:latest")
+    config.portMappings = [.init(hostPort: "1", containerPort: "1", transportProtocol: "tcp")]
+
+    let ok = await service.runContainer(config: config)
+
+    #expect(ok)
+    let port = backend.createdSpecs.first?.publishedPorts.first
+    #expect(port?.hostPort == 1)
+    #expect(port?.containerPort == 1)
+}
+
+@MainActor
+@Test("infraImagesReplacedByCommit: forwards replaced infra image names from backend")
+func infraImagesReplacedByCommitForwardsResult() async {
+    let backend = MockContainerBackend()
+    backend.infraImagesReplacedByHandler = { ref in
+        ref == "ghcr.io/apple/containerization/vminit:0.60.1" ? [ref] : []
+    }
+    let (service, _) = makeListService(backend)
+
+    #expect(await service.infraImagesReplacedByCommit("ghcr.io/apple/containerization/vminit:0.60.1")
+        == ["ghcr.io/apple/containerization/vminit:0.60.1"])
+    #expect(await service.infraImagesReplacedByCommit("myapp:latest").isEmpty)
+}

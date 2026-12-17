@@ -100,7 +100,7 @@ func systemPropertiesNestedObject() {
     // a nested object keyed by category, with no per-property type/description.
     let json = """
     {
-      "build": { "cpus": 2, "image": "ghcr.io/example/builder:0.12.0", "rosetta": true },
+      "build": { "cpus": 2, "debug": false, "image": "ghcr.io/example/builder:0.12.0", "rosetta": true },
       "dns": {},
       "kernel": { "binaryPath": "opt/kata/vmlinux", "url": "https://example.com/kernel.tar" },
       "registry": { "domain": "docker.io" },
@@ -113,6 +113,9 @@ func systemPropertiesNestedObject() {
     // JSON booleans are typed .bool (and not confused with numbers).
     #expect(prop("build.rosetta")?.type == .bool)
     #expect(prop("build.rosetta")?.value == "true")
+    #expect(prop("build.debug")?.type == .bool)
+    #expect(prop("build.debug")?.value == "false")
+    #expect(prop("build.debug")?.displayValue == "✗ Disabled")
     // Numbers render as strings, typed .string.
     #expect(prop("build.cpus")?.type == .string)
     #expect(prop("build.cpus")?.value == "2")

@@ -234,3 +234,72 @@ func deepLinkVolume() {
     #expect(URL(string: "orchard://volume/pgdata").flatMap(DeepLink.parse) == .volume("pgdata"))
     #expect(URL(string: "orchard://volumes").flatMap(DeepLink.parse) == .tab(.volumes))
 }
+
+// MARK: - Journal mode (container 1.8.0)
+
+@Test("Volume journal: none is offered and ordered is default from container 1.8.0")
+func volumeJournalVersionGates() {
+    for version in ["1.8.0", "1.9.0", "2.0.0"] {
+        #expect(VolumeService.supportsJournalNone(containerVersion: version))
+        #expect(VolumeService.defaultJournalIsOrdered(containerVersion: version))
+        #expect(VolumeJournalMode.availableModes(containerVersion: version).contains(.none))
+    }
+    for version in ["1.7.1", "1.6.1", "1.5.0", nil] as [String?] {
+        #expect(!VolumeService.supportsJournalNone(containerVersion: version))
+        #expect(!VolumeService.defaultJournalIsOrdered(containerVersion: version))
+        #expect(!VolumeJournalMode.availableModes(containerVersion: version).contains(.none))
+    }
+}
+
+@Test("Volume driverOpts: every journal mode with and without a size")
+func volumeDriverOptsByJournalMode() {
+    // Default omits `journal` even if a size is supplied.
+    #expect(VolumeService.driverOpts(size: nil, journalMode: .runtimeDefault, journalSize: nil) == [:])
+    #expect(VolumeService.driverOpts(size: "10G", journalMode: .runtimeDefault, journalSize: "64M") == ["size": "10G"])
+
+    // Ordered, writeback, journal: without and with a journal size.
+    for mode in [VolumeJournalMode.ordered, .writeback, .journal] {
+        #expect(
+            VolumeService.driverOpts(size: nil, journalMode: mode, journalSize: nil)
+                == ["journal": mode.rawValue]
+        )
+        #expect(
+            VolumeService.driverOpts(size: "10G", journalMode: mode, journalSize: "64M")
+                == ["size": "10G", "journal": "\(mode.rawValue):64M"]
+        )
+    }
+
+    // `none` takes no size, even if one was passed.
+    #expect(VolumeService.driverOpts(size: nil, journalMode: .none, journalSize: nil) == ["journal": "none"])
+    #expect(VolumeService.driverOpts(size: "5G", journalMode: .none, journalSize: "64M") == ["size": "5G", "journal": "none"])
+}
+
+@MainActor
+@Test("Volume service: create threads journal driver option through to the backend and detail exposes it")
+func volumeServiceCreateWithJournal() async throws {
+    let backend = MockContainerBackend()
+    let (service, _) = makeVolumeService(backend)
+
+    let created = try await service.create(
+        name: "dbdata", size: "20G", journalMode: .writeback, journalSize: "64M", labels: [:]
+    )
+    #expect(backend.createdVolumes.first?.driverOpts == ["size": "20G", "journal": "writeback:64M"])
+    #expect(created.journalOption == "writeback:64M")
+
+    let unlabelled = ContainerVolume(
+        name: "plain", format: "ext4", source: "", creationDate: Date(), labels: [:], capacityBytes: nil
+    )
+    #expect(unlabelled.journalOption == nil)
+}
+
+@Test("Journal size validation accepts valid binary sizes >= 4 MiB and rejects smaller, garbage, or overflow")
+func volumeJournalSizeValidation() {
+    #expect(InputValidation.journalSizeBytes("4M") == 4 * 1024 * 1024)
+    #expect(InputValidation.journalSizeBytes("64M") == 64 * 1024 * 1024)
+    #expect(InputValidation.journalSizeBytes("128mib") == 128 * 1024 * 1024)
+    #expect(InputValidation.journalSizeBytes("1M") == nil)
+    #expect(InputValidation.journalSizeBytes("3M") == nil)
+    #expect(InputValidation.journalSizeBytes("0") == nil)
+    #expect(InputValidation.journalSizeBytes("") == nil)
+    #expect(InputValidation.journalSizeBytes("9999999999999P") == nil)
+}

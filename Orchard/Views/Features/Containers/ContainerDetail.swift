@@ -50,6 +50,24 @@ struct ContainerDetailView: View {
         .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
     }
 
+    /// Warning shown on a running builder started with `--debug` (apple/container#2621).
+    private var builderDebugBanner: some View {
+        HStack(alignment: .top, spacing: 10) {
+            SwiftUI.Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Builder debug is enabled")
+                    .font(.subheadline).fontWeight(.medium)
+                Text("This builder was started with --debug. Its debug and profiling endpoints (pprof on port 10000 and BuildKit debug on port 10001) are reachable at the builder's address without authentication.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+        }
+        .padding(12)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
+
     private static let wellSpacing: CGFloat = 12
 
     /// Below this pane width the wells stop pairing up and stack instead. Two wells side
@@ -105,6 +123,9 @@ struct ContainerDetailView: View {
                         selectedTabBinding = .sandboxes
                         selectedSandbox = container.configuration.id
                     }
+                }
+                if container.isBuilderDebugEnabled && container.status.lowercased() == "running" {
+                    builderDebugBanner
                 }
 
                 // Stats master–detail; mounts sit beneath the disk stats.

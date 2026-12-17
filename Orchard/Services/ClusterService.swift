@@ -362,6 +362,12 @@ final class ClusterService: ObservableObject {
     /// same clusters don't start another.
     private var storedConfigurationPendingNames: Set<String>?
 
+    /// Whether the kubeconfig at `Self.kubeconfigPath` can be read by other users.
+    @Published private(set) var kubeconfigPermissions: KubeconfigPermissions.State = .missing
+
+    /// Overridable for tests so they inspect a temp file instead of `~/.kube/config`.
+    var kubeconfigPermissionsChecker = KubeconfigPermissions()
+
     /// Overridable for tests, which must not reach Docker Hub.
     var fetchNodeImageTags: @Sendable () async throws -> [K8sNodeImageCatalog.HubTag] = {
         try await K8sNodeImageCatalog.fetchTags()
@@ -1111,12 +1117,30 @@ final class ClusterService: ObservableObject {
             failureVerb: "load image", reloadOnSuccess: false)
     }
 
+    /// Re-read the kubeconfig's POSIX permissions. Never modifies the file.
+    func refreshKubeconfigPermissions() {
+        kubeconfigPermissions = kubeconfigPermissionsChecker.state()
+    }
+
+    /// Restrict the kubeconfig to owner-only (0600) on user request, then refresh state.
+    func restrictKubeconfigToOwner() {
+        do {
+            try kubeconfigPermissionsChecker.makeOwnerOnly()
+            refreshKubeconfigPermissions()
+        } catch {
+            alertCenter.error("Failed to update kubeconfig permissions: \(error.localizedDescription)")
+            Log.containers.error("Error updating kubeconfig permissions: \(error.localizedDescription)")
+        }
+    }
+
     /// Write/merge the cluster's context into the kubeconfig (`container cluster write-config`).
     @discardableResult
     func writeConfig(cluster: String) async -> Bool {
-        await runClusterCommand(
+        let ok = await runClusterCommand(
             [pluginCommand, "write-config", "--name", cluster],
             failureVerb: "write kubeconfig", reloadOnSuccess: false)
+        refreshKubeconfigPermissions()
+        return ok
     }
 
     /// `classifyFailure` gets first refusal on a non-zero exit: returning an `OrchardError`

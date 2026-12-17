@@ -9,10 +9,25 @@ struct AlertButton: Identifiable, Equatable {
 
 /// A single alert to present to the user.
 struct AppAlert: Identifiable, Equatable {
+    static let defaultErrorTitle = "Something Went Wrong"
+
     let id = UUID()
+    let title: String
     let message: String
     let date: Date
     let extraButtons: [AlertButton]
+
+    init(
+        title: String = AppAlert.defaultErrorTitle,
+        message: String,
+        date: Date,
+        extraButtons: [AlertButton] = []
+    ) {
+        self.title = title
+        self.message = message
+        self.date = date
+        self.extraButtons = extraButtons
+    }
 }
 
 /// Where an error came from, which decides whether it's allowed to interrupt the user.
@@ -52,6 +67,16 @@ final class AlertCenter: ObservableObject {
 
     func error(_ error: OrchardError, source: AlertSource = .user) {
         self.error(error.errorDescription ?? "Something went wrong.", source: source)
+    }
+
+    /// Present a non-error informational notice for a user-initiated action (e.g. a clean
+    /// already under way on container 1.8.0+).
+    func notice(title: String, message: String, source: AlertSource = .user) {
+        guard source == .user else {
+            Log.ui.debug("suppressed background notice: \(message)")
+            return
+        }
+        current = AppAlert(title: title, message: message, date: Date())
     }
 
     @discardableResult

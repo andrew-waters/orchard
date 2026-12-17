@@ -12,6 +12,7 @@ func networkAliasesVersionGate() {
     #expect(supportsNetworkAliases(containerVersion: "1.6.0"))
     #expect(supportsNetworkAliases(containerVersion: "1.6.1"))
     #expect(supportsNetworkAliases(containerVersion: "1.7.1"))
+    #expect(supportsNetworkAliases(containerVersion: "1.8.0"))
     #expect(!supportsNetworkAliases(containerVersion: "1.5.0"))
     #expect(!supportsNetworkAliases(containerVersion: nil))
 }
