@@ -1,6 +1,6 @@
 ---
 type: plan
-status: active
+status: done
 summary: "Build Orchard against apple/container 1.8.0 (containerization 0.60.1), refuse commits that would replace infra images, flag world-readable kubeconfig in Clusters, expose ext4 journal options for named volumes, treat overlapping hourly cleans as a notice, surface opt-in builder debug state, and validate vmnet subnet rules before creating networks."
 issues: [andrew-waters/orchard#181]
 touches: [andrew-waters/orchard]
@@ -72,4 +72,4 @@ Apple container 1.8.0 (containerization 0.60.1, up from 0.54.0) carries eight se
 - [x] Validate vmnet subnet rules in Add Network + unit tests
 - [x] Build app and pass full `OrchardTests` suite (688 tests in 15 suites, including port 1 mapping check)
 - [x] Update `CHANGELOG.md`, `README.md`, and `site/clusters.html`
-- [ ] Retest on a 1.8.0 daemon (all tabs, build recreating builder without debug, export over existing file, commit, cluster create with workers, Write Kubeconfig, port 1 from Run form) — local host currently runs container 1.7.1
+- [x] Retest on a 1.8.0 daemon (Andrew, 2026-12-17): verified on 1.7.1 and after upgrading to 1.8.0 (all tabs, build, export, commit, clusters, volumes, networks, port 1)
