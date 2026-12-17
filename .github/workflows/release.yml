@@ -177,6 +177,7 @@ jobs:
 
       - name: Notarize and staple
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        timeout-minutes: 35
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
@@ -184,26 +185,31 @@ jobs:
         run: |
           if [[ -n "$APPLE_ID" && -n "$APPLE_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; then
             echo "Submitting for notarization..."
-            SUBMIT_OUTPUT=$(xcrun notarytool submit "Orchard-${{ steps.version.outputs.version }}.dmg" \
-                                    --apple-id "$APPLE_ID" \
-                                    --password "$APPLE_PASSWORD" \
-                                    --team-id "$APPLE_TEAM_ID" \
-                                    --wait 2>&1) || true
-            echo "$SUBMIT_OUTPUT"
+            xcrun notarytool submit "Orchard-${{ steps.version.outputs.version }}.dmg" \
+              --apple-id "$APPLE_ID" \
+              --password "$APPLE_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" \
+              --wait \
+              --timeout 30m 2>&1 | tee notary-submit.log || true
 
-            SUBMISSION_ID=$(echo "$SUBMIT_OUTPUT" | grep "id:" | head -1 | awk '{print $2}')
+            SUBMISSION_ID=$(grep "id:" notary-submit.log | head -1 | awk '{print $2}' || true)
 
-            if echo "$SUBMIT_OUTPUT" | grep -q "status: Accepted"; then
+            if grep -q "status: Accepted" notary-submit.log; then
               echo "Notarization accepted, stapling..."
               xcrun stapler staple "Orchard-${{ steps.version.outputs.version }}.dmg"
             else
-              echo "Notarization failed. Fetching log..."
-              xcrun notarytool log "$SUBMISSION_ID" \
-                --apple-id "$APPLE_ID" \
-                --password "$APPLE_PASSWORD" \
-                --team-id "$APPLE_TEAM_ID" \
-                notarization-log.json || true
-              cat notarization-log.json
+              echo "Notarization did not succeed."
+              if [[ -n "$SUBMISSION_ID" ]]; then
+                echo "Fetching log for submission $SUBMISSION_ID..."
+                xcrun notarytool log "$SUBMISSION_ID" \
+                  --apple-id "$APPLE_ID" \
+                  --password "$APPLE_PASSWORD" \
+                  --team-id "$APPLE_TEAM_ID" \
+                  notarization-log.json || true
+                if [[ -f notarization-log.json ]]; then
+                  cat notarization-log.json
+                fi
+              fi
               echo "::error::Notarization was not accepted. Check log above."
               exit 1
             fi
