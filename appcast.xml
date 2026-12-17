@@ -3,58 +3,43 @@
   <channel>
     <title>Orchard</title>
     <item>
-      <title>Version 2.7.1</title>
-      <sparkle:version>69</sparkle:version>
-      <sparkle:shortVersionString>2.7.1</sparkle:shortVersionString>
+      <title>Version 2.8.0</title>
+      <sparkle:version>70</sparkle:version>
+      <sparkle:shortVersionString>2.8.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <link>https://github.com/andrew-waters/orchard/releases/tag/v2.7.1</link>
+      <link>https://github.com/andrew-waters/orchard/releases/tag/v2.8.0</link>
       <description><![CDATA[
 <p>Thank you for using Orchard, and for the bug reports, ideas and pull requests that keep making it better. If it&#x27;s useful to you, please consider <a href="https://github.com/andrew-waters/orchard">starring Orchard on GitHub</a>. It takes a second and helps other people find it.</p>
 <h3>Added</h3>
 <ul>
-<li>On Apple container 1.7.1, Create Cluster has a <strong>Use local images</strong> option, on by default, which lets the nodes pull from the Mac&#x27;s own image store (<code>container cluster create --shared-image-store</code>) (<a href="https://github.com/andrew-waters/orchard/issues/173">#173</a>). An image built or pulled in Orchard then runs in the cluster without a registry or a copy. A cluster&#x27;s detail says whether it can see the Mac&#x27;s images; one that can&#x27;t points to <strong>Recreate</strong>, since only a create can turn it on. Recreate keeps the choice.
+<li>Support for Apple container 1.8.0 (<code>containerization</code> 0.60.1), including <strong>Install container</strong> downloading <code>container-1.8.0-installer-signed.pkg</code> (<a href="https://github.com/andrew-waters/orchard/issues/181">#181</a>).
 </li>
-<li>Containers Orchard creates follow the <code>[container.dns]</code> defaults in container&#x27;s <code>config.toml</code> (nameservers, search domains, options and domain), as <code>container run</code> does from container 1.7.1 (<a href="https://github.com/andrew-waters/orchard/issues/173">#173</a>). A field set in Orchard wins, then <code>[container.dns]</code>, then Orchard&#x27;s chosen default domain, then container&#x27;s <code>[dns].domain</code>. This covers the Run form, compose, sandboxes and model servers. Settings &gt; General shows the defaults read-only next to the DNS Domain picker, and the Run form&#x27;s empty domain choice names the domain it falls back to.
+<li>Clusters flags when <code>~/.kube/config</code> is readable by other users on the Mac (as <code>container cluster write-config</code> wrote it before 1.8.0) and offers <strong>Make Owner-Only</strong> to restrict it to <code>0600</code> on request, refreshing after the action and after <strong>Write Kubeconfig</strong> (<a href="https://github.com/andrew-waters/orchard/issues/181">#181</a>).
 </li>
-<li>On Apple container 1.7.1, Create Cluster can size the workers apart from the control plane (<a href="https://github.com/andrew-waters/orchard/issues/174">#174</a>). With workers, the resource fields say they size the control plane, and <strong>Size the workers</strong> under Advanced sets the CPUs and memory each worker gets (<code>--workers count=&lt;n&gt;,cpus=&lt;n&gt;,memory=&lt;size&gt;</code>). Left off, a worker gets container&#x27;s single-node defaults: a quarter of the Mac&#x27;s CPUs and memory, at least 2 CPUs and 2 GB. Recreate reads the sizes off the live workers, keeps a cluster made in a terminal with workers of several sizes as it is, and otherwise uses the sizes the cluster was created with. Below 1.7 only a plain count is sent, as before.
+<li>Create Volume adds an <strong>Advanced</strong> section for the ext4 journal mode (<code>Default</code>, <code>Ordered</code>, <code>Writeback</code>, <code>Journal</code>, and <code>None</code> on container 1.8.0+) with an optional journal size (<code>journal=&lt;mode&gt;[:&lt;size&gt;]</code>), explains the running version&#x27;s default (<code>ordered</code> on 1.8.0+, no journal before), notes the 512 GiB default volume cap, and shows a volume&#x27;s stored journal option in its detail view (<a href="https://github.com/andrew-waters/orchard/issues/181">#181</a>).
 </li>
-<li>On Apple container 1.7.1, the Clusters tab reads what container stored for each cluster when it was created (<code>container cluster ls --format json</code>) (<a href="https://github.com/andrew-waters/orchard/issues/174">#174</a>). The list and detail show the cluster&#x27;s Kubernetes version, and the detail its creation date. Recreate takes the CNI and Kubernetes version from that record, so a cluster created outside Orchard recreates with its real settings, and falls back to what Orchard remembers for clusters made before 1.7. Those show a short note that <code>container cluster ls</code> doesn&#x27;t list them; they can still be deleted. A cluster container has a record of but whose nodes are gone is listed with no nodes, so it can be recreated or deleted. If <code>cluster ls</code> fails, the tab works from the containers as before.
+<li>Settings &gt; System shows <code>build.debug</code> alongside the other build properties on container 1.8.0+, and a running builder&#x27;s detail warns when it was started with <code>--debug</code> that its pprof (port 10000) and BuildKit debug (port 10001) endpoints are reachable without authentication (<a href="https://github.com/andrew-waters/orchard/issues/181">#181</a>).
 </li>
-<li>Settings &gt; System shows the kernel against the one the installed container version recommends (<a href="https://github.com/andrew-waters/orchard/issues/174">#174</a>). When an older version&#x27;s kernel is still installed it shows both and offers <strong>Use Recommended Kernel</strong>. A custom kernel is shown as custom and isn&#x27;t flagged.
-</li>
-<li>Settings &gt; System shows whether container&#x27;s image snapshots and container file systems are backed up by Time Machine, and offers <strong>Leave Out of Backups</strong> when they are (<a href="https://github.com/andrew-waters/orchard/issues/174">#174</a>). Both can be rebuilt by pulling the image or recreating the container, and container 1.7.1 leaves them out on new installs only. It sets the same exclusion as <code>tmutil addexclusion</code>, only when you choose it, and never touches named volumes. Nothing prompts for it, so putting the folders back in your backups is respected.
+<li>The AI Models section now recognises <a href="https://github.com/raullenchai/Rapid-MLX">Rapid-MLX</a>, a local LLM inference server for Apple Silicon, by the <code>owned_by: rapid-mlx</code> stamp in its OpenAI-compatible models listing. Its default base URL is <code>http://localhost:8000/v1</code>, using the existing port 8000 probe.
 </li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>Orchard now builds against Apple container 1.7.1 (containerization 0.54.0), up from 1.6.1 (containerization 0.53.0), and <strong>Install container</strong> installs 1.7.1 (<a href="https://github.com/andrew-waters/orchard/issues/173">#173</a>).
+<li>On container 1.8.0+, <strong>Reclaim Space</strong> reports an overlapping <code>&quot;clean already in progress&quot;</code> response as an informational notice rather than an error, and its help notes that container 1.8 and later trims running containers hourly on its own (<a href="https://github.com/andrew-waters/orchard/issues/181">#181</a>).
 </li>
-<li><strong>Load Image</strong> is gone on Apple container 1.7.1, which removed <code>container cluster load-image</code> (<a href="https://github.com/andrew-waters/orchard/issues/173">#173</a>); <strong>Use local images</strong> replaces it. On 1.6.x it works as before.
-</li>
-<li>Orchard no longer stops, force stops or deletes a single cluster node, on any container version (<a href="https://github.com/andrew-waters/orchard/issues/173">#173</a>). Acting on one node breaks the cluster&#x27;s Kubernetes state, and container 1.7.1&#x27;s CLI refuses it too. The detail header, context menus, multi-select cards, menu bar and Cmd+K leave those actions out for a node or turn them off with a note pointing to Clusters, and Stop All and the bulk stop and remove skip nodes and leave them out of their counts. Logs, terminals, stats and export still work on a node, and a cluster is still stopped or deleted from Clusters, including one made before container 1.6.1.
-</li>
-<li>Orchard now uses compose 0.9.0, and takes the rules for a failed <code>post_start</code> or <code>pre_stop</code> hook from it rather than keeping its own copy (<a href="https://github.com/andrew-waters/orchard/issues/130">#130</a>): whether the run stops or carries on, what a failure reports and how much of a hook&#x27;s output is kept. Hooks behave and read exactly as before. The Compose tab offers the matching 0.9.0 plugin update.
-</li>
-<li>The foot of the Compose tab shows the installed <code>container compose</code> version on its own, and links to its release on GitHub. A development build shows as the release it came after, marked (dev), and links to the commit it was built from.
+<li>Add Network validates subnets against vmnet&#x27;s rules before creating — <code>/30</code> or larger, with the first address in <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code> or <code>192.168.0.0/16</code> — states the rules in the field help, and reports which rule failed (<a href="https://github.com/andrew-waters/orchard/issues/181">#181</a>).
 </li>
 </ul>
 <h3>Fixed</h3>
 <ul>
-<li>Orchard no longer calls any <code>vmlinux-*</code> kernel the recommended one (<a href="https://github.com/andrew-waters/orchard/issues/174">#174</a>). Someone still on the kernel container 1.6.1 installed was told they had the recommended kernel on 1.7.1.
+<li>Commit to Image refuses any reference that would replace container&#x27;s init or builder image (as written, normalised, or with its default tag) before exporting anything, and shows the refusal inline next to the Image Name field (<a href="https://github.com/andrew-waters/orchard/issues/181">#181</a>).
 </li>
-<li>In full screen the list and detail headers (search, filters, sort and the add buttons) are no longer hidden behind the toolbar (<a href="https://github.com/andrew-waters/orchard/issues/167">#167</a>). They sit just below it while the window is full screen, and the windowed layout is unchanged.
-</li>
-<li>Containers in a Compose project can reach each other by name (<a href="https://github.com/andrew-waters/orchard/issues/130">#130</a>). Compose containers were created with a bare hostname, which container&#x27;s DNS never matches, so a service could not find another as <code>&lt;container&gt;.&lt;domain&gt;</code>. They are now created under Orchard&#x27;s default DNS domain (Settings &gt; General &gt; DNS Domain, else container&#x27;s own default), as containers from the Run form are, with the same nameservers as before. The foot of the Compose tab shows it as <strong>Default domain</strong>, which opens Settings to change it, and says when <code>container compose</code> in a terminal would use another, since that reads only container&#x27;s default from <code>config.toml</code>. Containers already running pick it up when they are next recreated.
-</li>
-</ul>
-<h3>Security</h3>
-<ul>
-<li>Orchard now builds with swift-nio 2.105.0, swift-nio-extras 1.35.2 and swift-nio-http2 1.46.0, up from 2.97.1, 1.33.0 and 1.42.0, to pick up the SwiftNIO security fixes for unbounded HTTP/1 headers, a <code>ByteBuffer</code> overflow, CRLF injection in request URIs, a decompression ratio bypass and HTTP/2 request smuggling (<a href="https://github.com/andrew-waters/orchard/issues/170">#170</a>). These libraries come in through Apple container and its dependencies; nothing Orchard calls changed.
+<li>Installing or updating the <code>container compose</code> plugin now works on Homebrew <code>container</code> <code>1.7.1_2</code> when <code>$HOMEBREW_PREFIX/libexec/container-plugins</code> has not been created yet (<a href="https://github.com/andrew-waters/orchard/issues/179">#179</a>). Homebrew symlinks the keg&#x27;s <code>libexec/container-plugins</code> to <code>$HOMEBREW_PREFIX/libexec/container-plugins</code> so plugins survive upgrades, leaving a dangling symlink until the target directory is created; Orchard now resolves symlinked ancestors before running <code>install -d</code> so the target directory is created cleanly.
 </li>
 </ul>
 ]]></description>
-      <pubDate>Mon, 09 Nov 2026 16:20:59 +0000</pubDate>
-      <enclosure url="https://github.com/andrew-waters/orchard/releases/download/v2.7.1/Orchard-2.7.1.dmg" type="application/octet-stream" sparkle:edSignature="+O8g40H09ipZOFTOJMdUm8BC0rM1LhR1O99Wimrq/AniVpZsq3DReHZ5Cmo3BMfNAJH+z/AqzPHxiH5R/ZG3AA==" length="32798236" />
+      <pubDate>Thu, 17 Dec 2026 22:30:35 +0000</pubDate>
+      <enclosure url="https://github.com/andrew-waters/orchard/releases/download/v2.8.0/Orchard-2.8.0.dmg" type="application/octet-stream" sparkle:edSignature="0choDws+lzpOQlxt12Z7kilqJsyj8Fm6dkYXXsY4b35GR1CWuSGmaFUup8wJXupCkY3fJV+4SWEvNnqr6w+dAQ==" length="33070905" />
     </item>
   </channel>
 </rss>
